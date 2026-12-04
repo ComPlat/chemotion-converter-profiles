@@ -498,6 +498,158 @@ td {
   margin: 0.25rem 0 0.75rem;
 }
 
+/* Standalone download card + dialog (filled by profile_manager/standalone_release.py) */
+.card-button {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--brand-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+.card-button:focus-visible,
+.modal-close:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
+.modal {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: min(85vh, 48rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+
+.modal::backdrop {
+  background: rgba(17, 24, 39, 0.55);
+}
+
+.modal-content {
+  padding: 0 1.5rem 1.5rem;
+}
+
+.modal-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 -1.5rem 1rem;
+  padding: 1rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.modal-close {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: var(--surface-muted);
+}
+
+.modal p {
+  margin: 0 0 0.75rem;
+}
+
+.modal .download-list {
+  margin: 0 0 0.75rem;
+  padding-left: 1.2rem;
+}
+
+.download-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.download-picker[hidden],
+.download-panel[hidden] {
+  display: none;
+}
+
+.download-picker label {
+  font-weight: 600;
+}
+
+.download-picker select {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.download-picker select:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
+.download-list li {
+  margin-bottom: 0.35rem;
+}
+
+.download-list a {
+  font-weight: 600;
+}
+
+.download-size {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin-left: 0.35rem;
+}
+
+.download-hash summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.download-hash code {
+  display: block;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.card .download-note {
+  font-size: 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
 /* ---------- Pipeline ("How it works") ---------- */
 .pipeline {
   display: grid;

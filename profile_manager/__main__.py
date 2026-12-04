@@ -15,6 +15,8 @@ from converter_app.validation import validate_profile
 from mdutils.mdutils import MdUtils # https://github.com/didix21/mdutils
 
 from profile_manager import get_chmo
+from profile_manager import standalone_release
+from profile_manager import profiles_bundle
 from profile_manager.parse_ast import read_metadata_from_readercode
 # Cache + rendering helpers only; they do not import the optional `ollama` package.
 from llm_tools.code_translator import bullets_to_html, load_translations, save_translations
@@ -68,6 +70,8 @@ def build_index():
     os.makedirs(docs_reader_dir, exist_ok=True)
 
     reader_dir = files("converter_app") / "readers"
+    # Public profiles that parsed as JSON; packed into profiles-public.zip for the standalone app.
+    bundled_profiles: list[Path] = []
 
     for reader in sorted(reader_dir.iterdir(), key=lambda r: r.name):
         if reader.is_file() and reader.name.endswith(".py") and not reader.name.endswith("__.py"):
@@ -161,11 +165,17 @@ def build_index():
 
         # Copy profile JSON to docs and link to the local docs path
         shutil.copy2(profile, docs_profile_dir / profile.name)
+        bundled_profiles.append(profile)
         profiles_dict[profile_id] = profile_entry
         profile_files[profile_id] = profile.name
 
+    profiles_bundle.build_profiles_zip(bundled_profiles, docs_profile_dir.parent, Path(base_path))
+
     profiles_row_data, profiles_column_defs = profiles_dict_to_grid_config()
     profiles_table = dict_to_ag_grid_html(profiles_row_data, profiles_column_defs, "profiles")
+
+    # Standalone binaries from GitHub Releases upstream; None falls back to "coming soon".
+    releases = standalone_release.fetch_releases()
 
     template_path = Path(__file__).parent.joinpath("index_template.html")
     fill_data_into_html(
@@ -174,9 +184,10 @@ def build_index():
         profiles_table,
         readers_static_list=readers_static_list_html(),
         profiles_static_list=profiles_static_list_html(),
+        releases=releases,
     )
     build_html_links_page(base_path)
-    build_discovery_files(base_path)
+    build_discovery_files(base_path, releases=releases)
 
 
 def readers_dict_to_grid_config():
@@ -334,7 +345,8 @@ def render_partial(name: str, home: str) -> str:
 
 
 def fill_data_into_html(html_file: Path, readers_table, profiles_table,
-                        readers_static_list: str = "", profiles_static_list: str = ""):
+                        readers_static_list: str = "", profiles_static_list: str = "",
+                        releases: list[dict] | None = None):
     with open(html_file, "r", encoding="utf-8") as file:
         html_content = file.read()
     replacements = {
@@ -347,6 +359,9 @@ def fill_data_into_html(html_file: Path, readers_table, profiles_table,
         "{{ PROFILE_COUNT }}": str(len(profiles_dict)),
         "{{ READERS_STATIC_LIST }}": readers_static_list,
         "{{ PROFILES_STATIC_LIST }}": profiles_static_list,
+        "{{ STANDALONE_STATUS }}": standalone_release.standalone_status_html(releases),
+        "{{ STANDALONE_CARD }}": standalone_release.standalone_card_html(releases),
+        "{{ STANDALONE_DIALOG }}": standalone_release.standalone_dialog_html(releases),
         # Tables last: their JSON payload must not be scanned for placeholders.
         "{{ READERS_TABLE }}": readers_table,
         "{{ PROFILES_TABLE }}": profiles_table,
@@ -360,7 +375,7 @@ def fill_data_into_html(html_file: Path, readers_table, profiles_table,
         file.write(html_content)
 
 
-def build_discovery_files(base_path: Path):
+def build_discovery_files(base_path: Path, releases: list[dict] | None = None):
     """Write sitemap.xml, robots.txt and llms.txt into docs/ for search engines and AI crawlers.
 
     Note: crawlers only honour robots.txt at the root of a host. On the GitHub Pages project
@@ -430,6 +445,9 @@ def build_discovery_files(base_path: Path):
             line += ": " + one_line("; ".join(facts))
         profile_lines.append(line)
 
+    standalone_lines = standalone_release.standalone_llms_lines(releases)
+    standalone_block = f"\n\n## Standalone downloads\n\n{standalone_lines}" if standalone_lines else ""
+
     llms = f"""# {program_name} – Readers & Profiles Index
 
 > {program_name} (also: ChemConverter, chemotion-converter-app) is an open-source (AGPL-3.0) Python
@@ -456,7 +474,7 @@ This index was generated on {build_date} and lists {len(readers_dict)} readers a
 - [chemotion-converter-app](https://github.com/ComPlat/chemotion-converter-app): backend, readers, CLI (Python >= 3.12)
 - [chemotion-converter-client](https://github.com/ComPlat/chemotion-converter-client): React profile editor
 - [chemotion-converter-profiles](https://github.com/ComPlat/chemotion-converter-profiles): public profiles and this index
-- [chemotion_ELN](https://github.com/ComPlat/chemotion_ELN): Chemotion electronic lab notebook
+- [chemotion_ELN](https://github.com/ComPlat/chemotion_ELN): Chemotion electronic lab notebook{standalone_block}
 
 ## Readers
 

@@ -293,7 +293,47 @@
     agGrid.createGrid(gridEl, gridOptions);
   }
 
+  // Standalone download card: the panels are pre-rendered at build time
+  // (profile_manager/standalone_release.py); the <select> only toggles which one is visible.
+  function initStandalonePicker() {
+    const select = document.getElementById("standalone-version");
+    const container = document.getElementById("standalone-panels");
+    if (!select || !container) return;
+    const panels = container.querySelectorAll(".download-panel[data-release]");
+    function showSelected() {
+      panels.forEach(function (panel) {
+        panel.hidden = panel.getAttribute("data-release") !== select.value;
+      });
+    }
+    select.addEventListener("change", showSelected);
+    showSelected();
+    const picker = select.closest(".download-picker");
+    if (picker) picker.hidden = false;
+  }
+
+  // The dialog opens via invoker commands (command/commandfor) without JavaScript; this adds
+  // the same behaviour for browsers without them, and closing by backdrop click where
+  // closedby="any" is not supported yet.
+  function initStandaloneDialog() {
+    const dialog = document.getElementById("standalone-dialog");
+    if (!dialog || typeof dialog.showModal !== "function") return;
+    if (!("command" in HTMLButtonElement.prototype)) {
+      document.querySelectorAll('[commandfor="standalone-dialog"]').forEach(function (button) {
+        button.addEventListener("click", function () {
+          const command = button.getAttribute("command");
+          if (command === "show-modal" && !dialog.open) dialog.showModal();
+          if (command === "close") dialog.close();
+        });
+      });
+    }
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) dialog.close();
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    initStandalonePicker();
+    initStandaloneDialog();
     if (typeof agGrid === "undefined") {
       console.error("AG Grid failed to load (docs/assets/vendor/). Tables cannot be rendered.");
       return;
