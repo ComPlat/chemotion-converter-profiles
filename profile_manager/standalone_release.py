@@ -9,7 +9,7 @@ browsers without invoker commands). Without JavaScript the default (latest stabl
 visible.
 
 Besides regular releases, upstream publishes a rolling pre-release with the fixed tag DEV_TAG
-whose assets are replaced on every push to the default branch ("main" in the dropdown).
+whose assets are replaced on every push to the default branch DEV_BRANCH_LABEL of the app repo.
 
 Privacy: the API request happens only here, at build time. The published page contains plain
 links to github.com, so visitors' browsers make no third-party request until they click one.
@@ -24,7 +24,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from html import escape
 
 import requests
@@ -34,7 +34,8 @@ RELEASES_PAGE = f"https://github.com/{RELEASE_REPO}/releases"
 RELEASES_API = f"https://api.github.com/repos/{RELEASE_REPO}/releases"
 # Rolling pre-release of the default branch, rebuilt upstream on every push.
 DEV_TAG = "dev-build"
-DEV_BRANCH_LABEL = "main"
+# Branch the dev build is published from (chemotion-converter-app dev-build.yml).
+DEV_BRANCH_LABEL = "master"
 # Number of regular releases offered in the dropdown (newest first).
 MAX_RELEASES = 10
 
@@ -59,7 +60,8 @@ CHECKSUM_ASSET = "SHA256SUMS"
 @dataclass
 class ReleaseEntry:
     tag: str
-    date: str
+    date: str  # display only (YYYY-MM-DD)
+    published: datetime  # full timestamp, used for sorting
     is_dev: bool
     prerelease: bool
     html_url: str
@@ -69,7 +71,7 @@ class ReleaseEntry:
     @property
     def option_label(self) -> str:
         if self.is_dev:
-            return f"{DEV_BRANCH_LABEL} – development build" + (f" ({self.date})" if self.date else "")
+            return f"Development build ({DEV_BRANCH_LABEL})" + (f" – {self.date}" if self.date else "")
         label = self.tag + (f" – {self.date}" if self.date else "")
         return label + (" (pre-release)" if self.prerelease else "")
 
@@ -114,11 +116,17 @@ def _format_size(size_bytes) -> str:
         return ""
 
 
-def _format_date(iso_timestamp) -> str:
+def _parse_timestamp(iso_timestamp) -> datetime:
+    """Parse a GitHub API timestamp; unknown values sort as oldest."""
     try:
-        return datetime.fromisoformat(str(iso_timestamp).replace("Z", "+00:00")).date().isoformat()
+        return datetime.fromisoformat(str(iso_timestamp).replace("Z", "+00:00"))
     except ValueError:
-        return ""
+        return datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _format_date(iso_timestamp) -> str:
+    parsed = _parse_timestamp(iso_timestamp)
+    return "" if parsed.year == 1 else parsed.date().isoformat()
 
 
 def _release_entry(release: dict) -> ReleaseEntry | None:
@@ -148,6 +156,7 @@ def _release_entry(release: dict) -> ReleaseEntry | None:
     return ReleaseEntry(
         tag=tag,
         date=_format_date(timestamp or release.get("published_at")),
+        published=_parse_timestamp(release.get("published_at")),
         is_dev=is_dev,
         prerelease=bool(release.get("prerelease")),
         html_url=str(release.get("html_url") or RELEASES_PAGE),
@@ -169,7 +178,8 @@ def release_entries(releases: list[dict] | None) -> list[ReleaseEntry]:
             dev = entry
         else:
             regular.append(entry)
-    regular.sort(key=lambda e: e.date, reverse=True)
+    # Full timestamp: two releases on the same day must still be ordered correctly.
+    regular.sort(key=lambda e: e.published, reverse=True)
     return regular[:MAX_RELEASES] + ([dev] if dev else [])
 
 
@@ -324,7 +334,7 @@ def standalone_llms_lines(releases: list[dict] | None) -> str:
     shown = [e for e in entries if e is default or e.is_dev]
     lines = []
     for entry in shown:
-        name = f"{DEV_BRANCH_LABEL} development build" if entry.is_dev else entry.tag
+        name = f"development build ({DEV_BRANCH_LABEL})" if entry.is_dev else entry.tag
         for platform in PLATFORMS:
             if platform.key in entry.downloads:
                 lines.append(f"- [{platform.label}, {name}]({entry.downloads[platform.key]['url']}): "

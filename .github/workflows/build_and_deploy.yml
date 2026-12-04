@@ -3,6 +3,10 @@ name: Build & Deploy Pages
 on:
   push:
     branches: ["main"]
+  # Daily rebuild: picks up new chemotion-converter-app releases / dev builds (the release list is
+  # fetched at build time) and the current readers. Scheduled runs use the default branch (main).
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -42,6 +46,24 @@ jobs:
           python -m profile_manager build_index
           echo "Built files in docs/:"
           ls -la docs
+
+      # build_index never fails on a broken input (one bad file must not break the page), but the
+      # standalone app downloads this ZIP from Pages: refuse to deploy without a valid one.
+      - name: Verify profiles-public.zip
+        run: |
+          python -I - docs/atch/server/profiles-public.zip <<'EOF'
+          import hashlib, json, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              manifest = json.loads(archive.read("manifest.json"))
+              files = manifest["files"]
+              assert manifest["format"] == 1, "unexpected manifest format"
+              assert manifest["count"] == len(files) > 0, "manifest count mismatch or no profiles"
+              names = {n for n in archive.namelist() if n != "manifest.json"}
+              assert names == {f"profiles/{n}" for n in files}, "archive content differs from manifest"
+              for name, digest in files.items():
+                  assert hashlib.sha256(archive.read(f"profiles/{name}")).hexdigest() == digest, name
+          print(f"profiles-public.zip OK: {manifest['count']} profiles, commit {manifest['commit']}")
+          EOF
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
