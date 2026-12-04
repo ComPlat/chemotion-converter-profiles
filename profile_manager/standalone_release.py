@@ -55,6 +55,8 @@ PLATFORMS = (
     Platform("linux", "Linux (x86_64)", "ChemConverterApp-linux-x86_64"),
 )
 CHECKSUM_ASSET = "SHA256SUMS"
+# License files attached to every release (same names in dev-build.yml and release.yml upstream).
+LICENSE_ASSETS = (("LICENSE.txt", "License (AGPL-3.0)"), ("THIRD_PARTY_NOTICES.txt", "Third-party licenses"))
 
 
 @dataclass
@@ -65,8 +67,19 @@ class ReleaseEntry:
     is_dev: bool
     prerelease: bool
     html_url: str
-    commit: str = ""
+    commit: str = ""  # full 40-char SHA if known
     downloads: dict[str, dict] = field(default_factory=dict)
+    license_files: dict[str, str] = field(default_factory=dict)  # asset name -> download URL
+
+    @property
+    def short_commit(self) -> str:
+        return self.commit[:7]
+
+    @property
+    def source_url(self) -> str:
+        """Exact source of this build (AGPL-3.0: corresponding source must be available)."""
+        ref = self.commit if self.is_dev else self.tag
+        return f"https://github.com/{RELEASE_REPO}/tree/{ref}" if ref else f"https://github.com/{RELEASE_REPO}"
 
     @property
     def option_label(self) -> str:
@@ -160,8 +173,10 @@ def _release_entry(release: dict) -> ReleaseEntry | None:
         is_dev=is_dev,
         prerelease=bool(release.get("prerelease")),
         html_url=str(release.get("html_url") or RELEASES_PAGE),
-        commit=commitish[:7] if re.fullmatch(r"[0-9a-f]{40}", commitish) else "",
+        commit=commitish if re.fullmatch(r"[0-9a-f]{40}", commitish) else "",
         downloads=downloads,
+        license_files={name: assets[name]["browser_download_url"] for name, _ in LICENSE_ASSETS
+                       if assets.get(name, {}).get("browser_download_url")},
     )
 
 
@@ -196,7 +211,7 @@ def _panel_html(entry: ReleaseEntry, hidden: bool, indent: str) -> str:
     lines = [f'{indent}<div class="download-panel" data-release="{escape(entry.tag)}"' + (" hidden>" if hidden else ">")]
     if entry.is_dev:
         details = " · ".join(x for x in (f"built {entry.date}" if entry.date else "",
-                                         f"commit <code>{escape(entry.commit)}</code>" if entry.commit else "") if x)
+                                         f"commit <code>{escape(entry.short_commit)}</code>" if entry.commit else "") if x)
         lines.append(f'{indent}  <p><strong>Development build</strong> of <code>{DEV_BRANCH_LABEL}</code>'
                      + (f" · {details}" if details else "") + "</p>")
         lines.append(f'{indent}  <p class="download-note">Built automatically from the latest commit. Not a release and '
@@ -222,6 +237,11 @@ def _panel_html(entry: ReleaseEntry, hidden: bool, indent: str) -> str:
         sums_url = f"{RELEASES_PAGE}/download/{DEV_TAG}/{CHECKSUM_ASSET}"
         lines.append(f'{indent}  <p class="download-note">Checksums of the current build: '
                      f'<a href="{escape(sums_url)}">{CHECKSUM_ASSET}</a></p>')
+    # License texts and the exact source of this version (older releases may lack the files).
+    legal = [f'<a href="{escape(url)}">{escape(label)}</a>' for name, label in LICENSE_ASSETS
+             if (url := entry.license_files.get(name))]
+    legal.append(f'<a href="{escape(entry.source_url)}">Source code of this version</a>')
+    lines.append(f'{indent}  <p class="download-note download-legal">' + " · ".join(legal) + "</p>")
     lines.append(f"{indent}</div>")
     return "\n".join(lines)
 
