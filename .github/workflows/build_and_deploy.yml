@@ -35,6 +35,9 @@ jobs:
           python -m pip install --no-cache-dir --upgrade -r requirements.txt
 
       - name: Build index into docs/
+        env:
+          # Read-only API access for the latest chemotion-converter-app release (avoids the anonymous rate limit)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python -m profile_manager build_index
           echo "Built files in docs/:"
