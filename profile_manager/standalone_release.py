@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from html import escape
+from urllib.parse import quote
 
 import requests
 
@@ -77,9 +78,14 @@ class ReleaseEntry:
 
     @property
     def source_url(self) -> str:
-        """Exact source of this build (AGPL-3.0: corresponding source must be available)."""
-        ref = self.commit if self.is_dev else self.tag
-        return f"https://github.com/{RELEASE_REPO}/tree/{ref}" if ref else f"https://github.com/{RELEASE_REPO}"
+        """Exact source of this build (AGPL-3.0: corresponding source must be available).
+
+        The dev build links the moving ``dev-build`` tag, not the commit seen at site build
+        time: upstream replaces the dev assets and moves the tag on every push to master,
+        while this site rebuilds only daily, so a commit link could lag behind the binaries.
+        """
+        ref = DEV_TAG if self.is_dev else self.tag
+        return f"https://github.com/{RELEASE_REPO}/tree/{quote(ref, safe='/')}"
 
     @property
     def option_label(self) -> str:
