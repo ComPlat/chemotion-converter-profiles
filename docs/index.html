@@ -87,7 +87,7 @@
           "name": "Chemotion Converter public profiles and readers",
           "description": "55 public conversion profiles (JSON) and 45 reader classes (Python) of the Chemotion Converter, with metadata, matching rules and CHMO ontology terms.",
           "url": "https://complat.github.io/chemotion-converter-profiles/#profiles",
-          "dateModified": "2026-12-04",
+          "dateModified": "2026-12-18",
           "license": "https://spdx.org/licenses/AGPL-3.0-or-later.html",
           "isAccessibleForFree": true,
           "creator": { "@id": "https://complat.github.io/chemotion-converter-profiles/#org" },
@@ -274,7 +274,7 @@ python -m converter_app edit-cli-profiles</code></pre>
             <p><strong>Installation with pip</strong> (Python 3.12 or newer, Linux or macOS; on Windows use WSL2):</p>
 <pre tabindex="0"><code>python3.12 -m venv .venv &amp;&amp; source .venv/bin/activate
 pip install git+https://github.com/ComPlat/chemotion-converter-app</code></pre>
-            <p>Pre-built standalone apps for Windows and Linux are <span class="badge">coming soon</span>.</p>
+            <p>No Python at hand? Pre-built standalone apps for Windows and Linux are available: <a href="#standalone-app">download v1.10.0-rc</a>.</p>
           </div>
         </div>
       </section>
@@ -486,6 +486,11 @@ pip install git+https://github.com/ComPlat/chemotion-converter-app</code></pre>
               <a class="card-link" href="operator_docu.html">Operator documentation →</a>
             </li>
             <li class="card">
+              <h3>Combined metadata</h3>
+              <p>How profiles assemble one output value from several metadata entries and free text with the builder in the profile editor.</p>
+              <a class="card-link" href="combined_metadata_docu.html">Combined metadata documentation →</a>
+            </li>
+            <li class="card">
               <h3>About this index</h3>
               <p>Overview diagram: how profiles, readers, GitHub and this page work together.</p>
               <a class="card-link" href="atch/about.pdf">About (PDF) →</a>
@@ -500,8 +505,8 @@ pip install git+https://github.com/ComPlat/chemotion-converter-app</code></pre>
               <!-- Compact card; versions and downloads open in the dialog below. Both are filled from the
                    GitHub Releases of chemotion-converter-app by profile_manager/standalone_release.py. -->
               <p>Converter GUI and command line in a single file for Windows and Linux – no Python needed.</p>
-              <p>Windows <span class="badge badge-muted">coming soon</span> · Linux <span class="badge badge-muted">coming soon</span></p>
-              <a class="card-link" href="https://github.com/ComPlat/chemotion-converter-app/releases">Releases on GitHub →</a>
+              <p class="card-meta">Latest version <strong>v1.10.0-rc</strong> · more versions inside</p>
+              <button type="button" class="card-link card-button" command="show-modal" commandfor="standalone-dialog" aria-haspopup="dialog">Downloads &amp; versions →</button>
             </li>
             <li class="card">
               <h3>All pages</h3>
@@ -513,7 +518,52 @@ pip install git+https://github.com/ComPlat/chemotion-converter-app</code></pre>
       </section>
     </main>
 
-
+      <dialog id="standalone-dialog" class="modal" aria-labelledby="standalone-dialog-title" closedby="any">
+        <div class="modal-content">
+          <div class="modal-head">
+            <h2 id="standalone-dialog-title">ChemConverterApp standalone</h2>
+            <button type="button" class="modal-close" command="close" commandfor="standalone-dialog" aria-label="Close">×</button>
+          </div>
+          <p>Converter GUI (opens in your browser) and command line in a single file – no Python installation needed.</p>
+          <div class="download-picker" hidden>
+            <label for="standalone-version">Version</label>
+            <select id="standalone-version" aria-controls="standalone-panels">
+              <optgroup label="Releases">
+                <option value="v1.10.0-rc" selected>v1.10.0-rc – 2026-12-11 (pre-release) – latest</option>
+              </optgroup>
+              <optgroup label="Development">
+                <option value="dev-build">Development build (master) – 2026-12-18</option>
+              </optgroup>
+            </select>
+          </div>
+          <div id="standalone-panels" class="download-panels" aria-live="polite">
+            <div class="download-panel" data-release="v1.10.0-rc">
+              <p>Version <a href="https://github.com/ComPlat/chemotion-converter-app/releases/tag/v1.10.0-rc"><strong>v1.10.0-rc</strong></a> · released 2026-12-11 · pre-release</p>
+              <ul class="download-list">
+                <li><a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/v1.10.0-rc/ChemConverterApp-windows-x64.exe">Windows (x64)</a> <span class="download-size">144 MB</span>
+                  <details class="download-hash"><summary>SHA-256</summary><code>f3447cc2f628006b311fad018da1f5bbb77c9d74f7a533447a46380e346fccb5</code></details></li>
+                <li><a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/v1.10.0-rc/ChemConverterApp-linux-x86_64">Linux (x86_64)</a> <span class="download-size">161 MB</span>
+                  <details class="download-hash"><summary>SHA-256</summary><code>2fd4e71f738191d3876b53d28584292710f490b36a332ac599e75bb08ef74bb8</code></details></li>
+              </ul>
+              <p class="download-note download-legal"><a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/v1.10.0-rc/LICENSE.txt">License (AGPL-3.0)</a> · <a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/v1.10.0-rc/THIRD_PARTY_NOTICES.txt">Third-party licenses</a> · <a href="https://github.com/ComPlat/chemotion-converter-app/tree/v1.10.0-rc">Source code of this version</a></p>
+            </div>
+            <div class="download-panel" data-release="dev-build" hidden>
+              <p><strong>Development build</strong> of <code>master</code> · built 2026-12-18 · commit <code>deda356</code></p>
+              <p class="download-note">Built automatically from the latest commit. Not a release and less tested – use it to try new readers and fixes.</p>
+              <ul class="download-list">
+                <li><a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/dev-build/ChemConverterApp-windows-x64.exe">Windows (x64)</a> <span class="download-size">144 MB</span></li>
+                <li><a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/dev-build/ChemConverterApp-linux-x86_64">Linux (x86_64)</a> <span class="download-size">160 MB</span></li>
+              </ul>
+              <p class="download-note">Checksums of the current build: <a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/dev-build/SHA256SUMS">SHA256SUMS</a></p>
+              <p class="download-note download-legal"><a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/dev-build/LICENSE.txt">License (AGPL-3.0)</a> · <a href="https://github.com/ComPlat/chemotion-converter-app/releases/download/dev-build/THIRD_PARTY_NOTICES.txt">Third-party licenses</a> · <a href="https://github.com/ComPlat/chemotion-converter-app/tree/dev-build">Source code of this version</a></p>
+            </div>
+          </div>
+          <p class="download-note">Windows: the app is not code-signed yet. If SmartScreen warns, choose <em>More info → Run anyway</em> after checking the SHA-256 checksum.</p>
+          <p class="download-note">Linux: make the file executable first: <code>chmod +x ChemConverterApp-linux-x86_64</code></p>
+          <p class="download-note">Works offline: the public profiles are included. Profiles, conversion data and the log file are stored in <code>~/.ChemConverter</code>. The app only connects to GitHub when you run <code>update-profiles</code>.</p>
+          <p><a href="https://github.com/ComPlat/chemotion-converter-app/releases">All releases and release notes on GitHub →</a></p>
+        </div>
+      </dialog>
 
     <footer class="site-footer">
       <div class="container">
@@ -556,7 +606,7 @@ pip install git+https://github.com/ComPlat/chemotion-converter-app</code></pre>
         </div>
         <div class="footer-bottom">
           <p class="funding">Funded by the Deutsche Forschungsgemeinschaft (DFG, German Research Foundation) under the National Research Data Infrastructure – NFDI4Chem – project number 441958208.</p>
-          <p>© Karlsruhe Institute of Technology (KIT) · ComPlat<br />Index generated 2026-12-04</p>
+          <p>© Karlsruhe Institute of Technology (KIT) · ComPlat<br />Index generated 2026-12-18</p>
         </div>
       </div>
     </footer>
