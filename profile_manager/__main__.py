@@ -467,6 +467,7 @@ This index was generated on {build_date} and lists {len(readers_dict)} readers a
 - [Interactive index of readers and profiles]({site_url}): searchable tables, downloads
 - [Loop documentation]({site_url}loop_docu.html): repeated output tables
 - [Operator documentation]({site_url}operator_docu.html): x/y value operations in profiles
+- [Combined metadata documentation]({site_url}combined_metadata_docu.html): one output value composed from several metadata entries and free text
 - [ChemConverter user guide](https://chemotion.net/docs/services/chemconverter): official Chemotion documentation
 
 ## Source code

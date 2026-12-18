@@ -9,12 +9,16 @@
     <priority>0.3</priority>
   </url>
   <url>
+    <loc>https://complat.github.io/chemotion-converter-profiles/combined_metadata_docu.html</loc>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://complat.github.io/chemotion-converter-profiles/impressum-en.html</loc>
     <priority>0.3</priority>
   </url>
   <url>
     <loc>https://complat.github.io/chemotion-converter-profiles/</loc>
-    <lastmod>2026-12-04</lastmod>
+    <lastmod>2026-12-18</lastmod>
     <priority>1.0</priority>
   </url>
   <url>

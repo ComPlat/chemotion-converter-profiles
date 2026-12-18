@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Combined metadata – Chemotion Converter documentation</title>
+    <meta name="description" content="Documentation of the combined metadata feature of the Chemotion Converter: how profiles assemble one output value from several metadata entries and free text via composed identifiers, templates and the builder in the profile editor." />
+    <link rel="canonical" href="https://complat.github.io/chemotion-converter-profiles/combined_metadata_docu.html" />
+    <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="global.css" />
+  </head>
+  <body class="loop-docu">
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <header class="site-header">
+      <div class="container">
+        <a class="brand" href="index.html#top" aria-label="Chemotion Converter – home">
+          <img src="assets/logo.svg" alt="" width="34" height="34" />
+          <span>Chemotion Converter<span class="brand-sub">Readers &amp; Profiles Index</span></span>
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          <ul>
+            <li><a href="index.html#features">Features</a></li>
+            <li><a href="index.html#eln">ELN</a></li>
+            <li><a href="index.html#standalone">Standalone</a></li>
+            <li><a href="index.html#readers">Readers</a></li>
+            <li><a href="index.html#profiles">Profiles</a></li>
+            <li><a href="index.html#docs">Docs</a></li>
+            <li><a class="nav-github" href="https://github.com/ComPlat/chemotion-converter-app">GitHub</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <div class="page-head">
+        <div class="container">
+          <p class="breadcrumb"><a href="index.html">Home</a> / <a href="index.html#docs">Docs</a> / Combined metadata</p>
+          <h1>Converter Combined Metadata Documentation</h1>
+          <p>One output value assembled from several metadata entries and free text – backend logic and profile editor.</p>
+        </div>
+      </div>
+
+      <article class="container prose">
+        <h2>Introduction</h2>
+        <p>Until now every metadata entry of a profile (an <em>identifier</em>) produced exactly <strong>one</strong> value: one file metadata key, one table metadata key or one regular expression on a table header. Many output fields, however, are naturally a <strong>combination</strong> of several values, for example a cell description or a comment such as</p>
+        <pre tabindex="0"><code>{anode} clamped on {carrier metal}
+GE (Südchemie) vs. Li/Li+ in LP30, active mass 1.260 mg</code></pre>
+        <p><strong>Combined metadata</strong> (in the code and in the profile JSON: identifiers of type <code>composed</code>, in the profile editor: <em>“Composed from other metadata”</em>) closes this gap. A combined metadata entry holds a <strong>template</strong> that mixes references to other identifiers with your own words. During the conversion every reference is replaced by the value of the referenced identifier, and the result is written to the dataset, the output tables and/or the RDF graph like any other metadata value.</p>
+        <p>The feature was introduced with two pull requests:</p>
+        <ul>
+        <li><a href="https://github.com/ComPlat/chemotion-converter-app/pull/254">chemotion-converter-app #254</a> – backend: template resolution, profile schema and profile migration.</li>
+        <li><a href="https://github.com/ComPlat/chemotion-converter-client/pull/187">chemotion-converter-client #187</a> – profile editor: the builder dialog, live preview and reference checks.</li>
+        </ul>
+        <p>All screenshots and outputs on this page were taken from a real run of both components with the BioLogic EC-Lab example file from the converter test data (a galvanostatic cycling measurement of a graphite half cell).</p>
+
+        <h2>Backend</h2>
+        <h3>Overview</h3>
+        <p>The backend changes live in <code>converter_app/converters.py</code> (class <code>Converter</code>). Three methods were extended and two new ones were added:</p>
+        <ol>
+        <li>
+        <p><code>_resolve_composed(identifier, in_idx=None)</code><br />
+           Builds the value of a combined metadata entry from its template.</p>
+        </li>
+        <li>
+        <p><code>_resolve_composed_reference(reference_id, in_idx)</code><br />
+           Resolves a single <code>{{#id}}</code> placeholder of a template to the value of the referenced identifier.</p>
+        </li>
+        <li>
+        <p><code>match_identifier</code>, <code>_match</code> and <code>_resolve_identifier</code><br />
+           Recognise the new type <code>composed</code>: it is resolved through <code>_resolve_composed</code>, it never takes part in finding the right profile, and scalar operations are not applied to its text.</p>
+        </li>
+        </ol>
+        <p>In simple terms:<br />
+        A combined metadata entry does not read anything from the file itself. It only <strong>reads other identifiers</strong> and glues their values together with the free text of its template.</p>
+        <hr />
+        <h3>Data Structures Involved</h3>
+        <p>A combined metadata entry is an ordinary element of the profile’s <code>identifiers</code> list. Next to the usual output fields (<code>isDatasetOutput</code>, <code>isDatatableOutput</code>, <code>outputTableIndex</code>, <code>outputDatatableKey</code>, <code>isRdfOutput</code>, …) it uses these fields:</p>
+        <ul>
+        <li><code>id</code><br />
+          Stable id of the identifier, e.g. <code>#a336e8d1</code>. Ids always start with <code>#</code>. Every identifier that is used as a building block needs one, because templates reference identifiers by id, not by position.</li>
+        <li><code>type</code><br />
+          Always <code>"composed"</code>.</li>
+        <li><code>template</code><br />
+          The text to build, with one placeholder <code>{{#&lt;id&gt;}}</code> per referenced identifier. Everything between the placeholders is free text and is kept as it is.</li>
+        <li><code>onMissing</code><br />
+          What happens if a referenced identifier has no value: <code>"skip"</code> (default), <code>"empty"</code> or <code>"placeholder"</code>.</li>
+        <li><code>missingPlaceholder</code><br />
+          The text inserted for a missing value when <code>onMissing</code> is <code>"placeholder"</code>.</li>
+        </ul>
+        <p>The building blocks themselves are <strong>normal identifiers</strong> (<code>fileMetadata</code>, <code>tableMetadata</code>, <code>tableHeader</code> – or another <code>composed</code> one). They keep all their own settings, for example <code>tableIndex</code>, regular expressions and scalar operations.</p>
+        <p>Example from the profile used for the screenshots (ids shortened for readability; output fields omitted):</p>
+        <pre tabindex="0"><code class="language-json">"identifiers": [
+  {
+    "id": "#a336e8d1",
+    "type": "composed",
+    "optional": true,
+    "template": "{{#e137c181}} vs. {{#6be83872}} in {{#42528468}}, active mass {{#599d9ddc}}, separator {{#2221fe16}}",
+    "onMissing": "placeholder",
+    "missingPlaceholder": "not recorded",
+    "isDatatableOutput": true,
+    "outputDatatableKey": "CELL"
+  },
+  { "id": "#e137c181", "type": "tableMetadata", "tableIndex": 0,  "key": "settings.electrode_material", "isDatatableOutput": false },
+  { "id": "#6be83872", "type": "tableMetadata", "tableIndex": 0,  "key": "settings.reference_electrode", "isDatatableOutput": false },
+  { "id": "#42528468", "type": "tableMetadata", "tableIndex": 0,  "key": "settings.electrolyte", "isDatatableOutput": false },
+  { "id": "#599d9ddc", "type": "tableMetadata", "tableIndex": 12, "key": "Mass of active material", "isDatatableOutput": false },
+  { "id": "#2221fe16", "type": "tableHeader",   "tableIndex": 12, "match": "regex", "value": "Separator\\s*:\\s*(.+)", "isDatatableOutput": false }
+]
+</code></pre>
+        <h4>Template syntax</h4>
+        <p>Placeholders are found with the regular expression</p>
+        <pre tabindex="0"><code class="language-python">COMPOSED_TOKEN_PATTERN = re.compile(r'\{\{(#[^{}]*)}}')
+</code></pre>
+        <p>i.e. two opening braces, an id starting with <code>#</code>, two closing braces. The profile editor uses the same pattern (<code>TEMPLATE_TOKEN_PATTERN</code> in <code>src/js/utils/identifierUtils.js</code>); both must stay in sync.</p>
+        <h4>Profile schema and migration</h4>
+        <ul>
+        <li><code>converter_app/validation/schemas/schema_identifiers.py</code>: the <code>type</code> enum now contains <code>"composed"</code>, and the new properties <code>template</code>, <code>onMissing</code> (enum <code>skip</code> / <code>empty</code> / <code>placeholder</code>) and <code>missingPlaceholder</code> were added.</li>
+        <li>Profile migration <code>20261216000000</code> (runs after <code>20260513094819</code>) assigns a stable id <code>#</code> + 8 hex characters to every identifier that does not have one yet. Without an id an identifier would be invisible to the resolver. Ids created by the profile editor have the form <code>#</code> + UUID; both forms are valid.</li>
+        </ul>
+        <hr />
+        <h3>Method: <code>_resolve_composed(self, identifier, in_idx=None)</code></h3>
+        <h4>Purpose</h4>
+        <p>Build the value of a combined metadata entry: every <code>{{#&lt;id&gt;}}</code> token of its template is replaced by the value of the referenced identifier, the free text in between is kept.</p>
+        <h4>Step-by-step behavior</h4>
+        <ol>
+        <li><strong>Cycle protection</strong><br />
+             If the id of this identifier is already in <code>self._composed_stack</code>, the template references itself (directly or through another combined entry). A warning is logged and <code>False</code> is returned, so the resolution never recurses forever.</li>
+        <li><strong>Walk through the template</strong><br />
+             The id is put on the stack, then every match of <code>COMPOSED_TOKEN_PATTERN</code> is processed from left to right. The free text before the token is copied, the token is replaced by the result of <code>_resolve_composed_reference</code>.</li>
+        <li><strong>Missing values</strong> – if a reference yields <code>None</code>, <code>onMissing</code> decides:
+        <ul>
+        <li><code>skip</code>: return <code>False</code> immediately – nothing is written for this field.</li>
+        <li><code>placeholder</code>: insert <code>missingPlaceholder</code>.</li>
+        <li><code>empty</code>: insert an empty string (the free text around it stays).</li>
+        </ul>
+        </li>
+        <li><strong>Clean up</strong><br />
+             The id is removed from the stack again (in a <code>finally</code> block).</li>
+        <li><strong>Result</strong><br />
+             All parts are joined. A result that is empty or only whitespace counts as “no value” and returns <code>False</code>. Otherwise <code>{'value': …}</code> is returned, plus <code>'tableIndex': in_idx</code> when the value was built for a specific input table.</li>
+        </ol>
+        <hr />
+        <h3>Method: <code>_resolve_composed_reference(self, reference_id, in_idx)</code></h3>
+        <h4>Purpose</h4>
+        <p>Resolve one placeholder to a string, or to <code>None</code> if there is no value.</p>
+        <h4>Step-by-step behavior</h4>
+        <ol>
+        <li>Look up the id in <code>self._identifiers_by_id</code> (built once in the constructor from all identifiers that have an id). An unknown id – e.g. an identifier that was removed from the profile – logs a warning and returns <code>None</code>.</li>
+        <li>Resolve the referenced identifier with <code>_resolve_identifier(reference, in_idx)</code>, i.e. with <strong>its own</strong> settings, including regular expressions and scalar operations.</li>
+        <li><strong>Fallback:</strong> if nothing was found for the current input table <code>in_idx</code>, the reference is resolved once more without <code>in_idx</code>, i.e. from the input table configured on the referenced identifier. This is the same fallback that <code>_process_prepare_metadata</code> uses for ordinary metadata.</li>
+        <li>No match or a value of <code>None</code> returns <code>None</code>; otherwise the value is returned as <code>str</code>.</li>
+        </ol>
+        <p><strong>Plain-language interpretation:</strong><br />
+        For looped output tables the value is built <strong>per input table</strong>: the current table is preferred, and the table configured on the building block is used when the current one has no such value.</p>
+        <hr />
+        <h3>Changes to existing methods</h3>
+        <ul>
+        <li><code>match_identifier</code> dispatches identifiers with <code>type == 'composed'</code> directly to <code>_resolve_composed</code>.</li>
+        <li><code>_match</code> skips combined entries. They describe an <strong>output</strong> value and never decide whether a profile matches a file – even if <code>optional</code> is <code>false</code>.</li>
+        <li><code>_resolve_identifier</code> does not run scalar operations on a combined entry (they are numeric and would turn the text into <code>None</code>). Operations of the <strong>referenced</strong> identifiers still apply: a building block <code>cycles = 4</code> with the operation <code>+ 1</code> in the template <code>{{#cycles}} cycles</code> results in <code>5.0 cycles</code>.</li>
+        </ul>
+        <h4>Nesting and cycles</h4>
+        <ul>
+        <li>A combined entry may reference another combined entry. With <code>inner = "{{#anode}} anode"</code> and <code>outer = "{{#inner}} clamped on {{#carrier}}"</code> the result is <code>LiFePO4 anode clamped on aluminium</code>.</li>
+        <li>A cycle <code>a → b → a</code> does not hang the conversion: the reference back to <code>a</code> resolves to nothing. With <code>a = "A {{#b}}"</code>, <code>b = "B {{#a}}"</code> and <code>onMissing = "empty"</code> the result of <code>a</code> is <code>A B </code>.</li>
+        </ul>
+        <hr />
+        <h3>Overall Summary</h3>
+        <table>
+        <thead>
+        <tr><th>Situation</th><th>Backend result</th></tr>
+        </thead>
+        <tbody>
+        <tr><td>All references have a value</td><td>Template with all placeholders replaced, e.g. <code>LiFePO4 clamped on aluminium</code></td></tr>
+        <tr><td>A reference has no value, <code>onMissing = "skip"</code></td><td><code>False</code> – the field is not written at all</td></tr>
+        <tr><td>A reference has no value, <code>onMissing = "empty"</code></td><td>Gap left empty, e.g. <code>LiFePO4 clamped on </code></td></tr>
+        <tr><td>A reference has no value, <code>onMissing = "placeholder"</code></td><td>Placeholder inserted, e.g. <code>LiFePO4 clamped on unknown</code></td></tr>
+        <tr><td>Reference to a removed identifier</td><td>Treated as “no value” (plus a log warning)</td></tr>
+        <tr><td>Result is empty or whitespace only</td><td><code>False</code> – nothing is written</td></tr>
+        <tr><td>Profile matching</td><td>Combined entries are ignored</td></tr>
+        </tbody>
+        </table>
+
+        <h2>Frontend</h2>
+        <p>The profile editor (converter-client) offers a visual builder for combined metadata, so nobody has to write <code>{{#id}}</code> templates by hand. It also shows a live preview based on the uploaded example file.</p>
+        <hr />
+        <h3>1. The new section in the Metadata tab</h3>
+        <p>Open a profile and switch to the <strong>Metadata</strong> tab. Below the three existing sections (<em>Based on file metadata</em>, <em>Based on table metadata</em>, <em>Based on table headers</em>) there is a new section <strong>“Composed from other metadata”</strong> with the button <strong>Add composed metadata</strong>.</p>
+        <p><img width="633" height="400" alt="Profile editor, Metadata tab: the new section 'Composed from other metadata' with the button 'Add composed metadata' below the sections for file metadata, table metadata and table headers" loading="lazy" src="atch/combined_metadata_docu/metadata-tab-composed-section.png" /></p>
+        <h4>How this relates to the backend</h4>
+        <p>The button adds a new identifier with <code>type: "composed"</code>, <code>optional: true</code>, a fresh <code>id</code> (<code>#</code> + UUID), an empty <code>template</code>, <code>onMissing: "skip"</code> and an empty <code>missingPlaceholder</code> – and opens the builder for it.</p>
+        <hr />
+        <h3>2. The builder: “Compose a metadata value”</h3>
+        <p>The builder is a dialog with three parts: <strong>Building blocks</strong>, <strong>If a block has no value</strong> and <strong>Result</strong>. A new entry starts without blocks.</p>
+        <p><img width="1140" height="588" alt="Builder dialog 'Compose a metadata value' without building blocks: buttons '+ Metadata' and '+ Text', the select 'If a block has no value' set to 'Write nothing at all' and an empty result" loading="lazy" src="atch/combined_metadata_docu/builder-empty.png" /></p>
+        <p>There are two kinds of blocks:</p>
+        <ul>
+        <li><strong>+ Metadata</strong> – a reference to another identifier (stored as <code>{{#id}}</code>).</li>
+        <li><strong>+ Text</strong> – your own words (stored as free text).</li>
+        </ul>
+        <p>Each block has buttons to move it up or down and a red button to remove it. Metadata blocks additionally have a pencil button to edit the source (see below).</p>
+        <hr />
+        <h3>3. Choosing a metadata source</h3>
+        <p>The select of a metadata block lists every identifier of the profile, grouped by type (<em>Based on file metadata</em>, <em>Based on table metadata</em>, <em>Based on table header</em>, <em>Other composed metadata</em> – the entry being edited is excluded). The last group, <strong>Create a new source</strong>, creates a new identifier without leaving the builder.</p>
+        <p><img width="1140" height="692" alt="Builder dialog with an open source select: group 'Based on table metadata' with an existing entry and group 'Create a new source' with the options new source based on file metadata, table metadata and table header" loading="lazy" src="atch/combined_metadata_docu/source-dropdown.png" /></p>
+        <h4>How this relates to the backend</h4>
+        <p>A source created here is an <strong>ordinary identifier</strong> of the chosen type. Its output options (<code>isDatasetOutput</code>, <code>isDatatableOutput</code>, <code>isRdfOutput</code>) are switched off, so it only feeds the combined value and is not written on its own. It also appears in the normal metadata lists and can be edited there.</p>
+        <hr />
+        <h3>4. Editing a source inline</h3>
+        <p>The pencil button opens the settings of the referenced identifier directly inside the builder: input table, key, and optionally a regular expression – the same controls as in the metadata list. Right next to the select, a badge shows the value the source currently extracts from the example file.</p>
+        <p><img width="1140" height="788" alt="Builder dialog with an expanded source editor: input table 1, key settings.electrode_material, current match 'GE (Südchemie)'; the result preview shows 'GE (Südchemie)'" loading="lazy" src="atch/combined_metadata_docu/source-editor.png" /></p>
+        <hr />
+        <h3>5. A complete template and the live preview</h3>
+        <p>For the EC-Lab example, four table metadata sources (electrode material, reference electrode and electrolyte from input table #1, mass of active material from input table #13) are combined with the text blocks <code>vs.</code>, <code>in</code> and <code>, active mass</code>. The <strong>Result</strong> box shows the value that will be written:</p>
+        <p><img width="1140" height="866" alt="Builder dialog with seven building blocks – four metadata sources with their current values GE (Südchemie), Li/Li+, LP30 and 1.260 mg, and three text blocks – and the result 'GE (Südchemie) vs. Li/Li+ in LP30, active mass 1.260 mg'" loading="lazy" src="atch/combined_metadata_docu/builder-full.png" /></p>
+        <h4>Spaces and punctuation</h4>
+        <p>You do not have to type leading or trailing spaces. When the blocks are turned into the template (<code>serializeTemplate</code>):</p>
+        <ul>
+        <li>text blocks are trimmed,</li>
+        <li>blocks are joined by <strong>a single space</strong>,</li>
+        <li>a block that starts with punctuation – <code>,</code> <code>.</code> <code>;</code> <code>:</code> <code>!</code> <code>?</code> <code>%</code> <code>)</code> <code>]</code> – is attached to the block before it without a space (that is why <code>, active mass</code> follows <code>LP30</code> directly),</li>
+        <li>metadata blocks whose source has not been selected yet are kept in the dialog but are not written to the template.</li>
+        </ul>
+        <p>The stored template for the screenshot above is therefore:</p>
+        <pre tabindex="0"><code>{{#e137c181}} vs. {{#6be83872}} in {{#42528468}}, active mass {{#599d9ddc}}
+</code></pre>
+        <h4>How the preview works</h4>
+        <p>The preview (<code>resolveTemplate</code> / <code>resolveIdentifierValue</code> in <code>identifierUtils.js</code>) mirrors the backend’s <code>match_identifier</code> for the <strong>example file and input table currently selected on the left</strong>, including regular expressions and the <code>onMissing</code> rule. For looped output tables the real value is built per input table during the conversion (see <code>_resolve_composed_reference</code> above).</p>
+        <hr />
+        <h3>6. If a block has no value (<code>onMissing</code>)</h3>
+        <p>Not every file contains every value. In the example, a block for the separator is added: a new source <em>based on table header</em> with the regular expression <code>Separator\s*:\s*(.+)</code> on input table #13. EC-Lab does not record the separator, so the badge shows <strong>“no value in the example file”</strong>:</p>
+        <p><img width="1140" height="1214" alt="Builder dialog with a table header source in edit mode: input table 13, regular expression enabled, regex 'Separator\s*:\s*(.+)', yellow badge 'no value in the example file'" loading="lazy" src="atch/combined_metadata_docu/header-source-no-value.png" /></p>
+        <p>The select <strong>If a block has no value</strong> decides what happens in that case. With the default <strong>“Write nothing at all”</strong> the result box turns yellow and warns that nothing will be written for this field:</p>
+        <p><img width="1140" height="982" alt="Builder dialog with 'Write nothing at all' selected: the yellow result box lists the missing block and says 'nothing will be written for this field'" loading="lazy" src="atch/combined_metadata_docu/missing-write-nothing.png" /></p>
+        <p>With <strong>“Insert a placeholder text”</strong> an additional input appears; here <code>not recorded</code> is inserted instead of the missing value:</p>
+        <p><img width="1140" height="982" alt="Builder dialog with 'Insert a placeholder text' and the placeholder 'not recorded': the result is 'GE (Südchemie) vs. Li/Li+ in LP30, active mass 1.260 mg, separator not recorded'" loading="lazy" src="atch/combined_metadata_docu/missing-placeholder.png" /></p>
+        <h4>How this relates to the backend</h4>
+        <table>
+        <thead>
+        <tr><th>Option in the editor</th><th>Stored value</th><th>Effect during conversion</th></tr>
+        </thead>
+        <tbody>
+        <tr><td>Write nothing at all</td><td><code>onMissing: "skip"</code></td><td>The whole field is omitted as soon as one block has no value.</td></tr>
+        <tr><td>Leave the gap empty</td><td><code>onMissing: "empty"</code></td><td>The missing value is replaced by an empty string; the surrounding text stays.</td></tr>
+        <tr><td>Insert a placeholder text</td><td><code>onMissing: "placeholder"</code> + <code>missingPlaceholder</code></td><td>The missing value is replaced by the placeholder text.</td></tr>
+        </tbody>
+        </table>
+        <hr />
+        <h3>7. The entry in the metadata list and its output</h3>
+        <p>After closing the builder the combined entry appears in its section. The collapsed row shows a short form of the template, with each source written as <code>{key}</code> (table header sources as <code>{table #N header}</code>, removed sources as <code>{removed}</code>). The <strong>gear button</strong> opens the builder again. The sources created in the builder are listed in their own sections as well.</p>
+        <p><img width="633" height="792" alt="Metadata tab after closing the builder: four table metadata entries and one table header entry created by the builder, and the composed entry with its template summary and a gear button" loading="lazy" src="atch/combined_metadata_docu/metadata-list-with-sources.png" /></p>
+        <p>Expanding the entry shows the <strong>current result</strong> and the familiar <strong>Output</strong> tabs (<em>Dataset</em>, <em>Datatables</em>, <em>Rdf Graph</em>). In the example the value is written to output table #1 under the key <code>CELL</code>. Since a combined entry has no input table of its own, the fallback hint reads “the input table configured on its building blocks”.</p>
+        <p><img width="599" height="495" alt="Expanded composed entry: current result 'GE (Südchemie) vs. Li/Li+ in LP30, active mass 1.260 mg, separator not recorded' and the Output tab 'Datatables' with output table 'Table #1' and output key 'CELL'" loading="lazy" src="atch/combined_metadata_docu/composed-output-datatables.png" /></p>
+        <h4>Result of the conversion</h4>
+        <p>Converting the example file with this profile writes the combined value into the header of the JCAMP-DX output table (excerpt):</p>
+        <pre tabindex="0"><code>##TITLE=Spectrum
+##JCAMP-DX=5.00 $$ chemotion-converter-app (1.9.3)
+…
+##CELL=GE (Südchemie) vs. Li/Li+ in LP30, active mass 1.260 mg, separator not recorded
+</code></pre>
+        <hr />
+        <h3>8. Protection against broken references</h3>
+        <ul>
+        <li><strong>Removing a building block:</strong> if you remove an identifier that is used in a template, the editor asks for confirmation: <em>“This metadata is used as a building block of: … Remove it anyway?”</em></li>
+        <li><strong>Saving:</strong> if a template still points to an identifier that no longer exists, saving is refused with the message <em>“In the composed metadata “…”: one building block points to a metadata entry that no longer exists. Please open the builder and fix it.”</em></li>
+        <li><strong>During conversion:</strong> should such a profile reach the backend anyway, the reference is treated as “no value” and <code>onMissing</code> applies.</li>
+        </ul>
+        <hr />
+        <h3>Putting it all together</h3>
+        <p>From the user’s perspective:</p>
+        <ol>
+        <li>Open the <strong>Metadata</strong> tab and click <strong>Add composed metadata</strong>.</li>
+        <li>Add <strong>metadata blocks</strong> (existing or new sources) and <strong>text blocks</strong>, in the order the value should read.</li>
+        <li>Check the <strong>Result</strong> preview against the example file.</li>
+        <li>Choose what happens <strong>if a block has no value</strong>.</li>
+        <li>Close the builder and configure the <strong>Output</strong> (dataset, output tables, RDF graph) of the combined entry.</li>
+        </ol>
+        <p>From the backend’s perspective:</p>
+        <ul>
+        <li>Your choices fill <code>template</code>, <code>onMissing</code> and <code>missingPlaceholder</code> of an identifier with <code>type: "composed"</code>; the sources are ordinary identifiers referenced by their <code>id</code>.</li>
+        <li><code>_resolve_composed</code> and <code>_resolve_composed_reference</code> replace every <code>{{#id}}</code> by the value of the referenced identifier – per input table, with fallback to the table configured on the source – and apply the <code>onMissing</code> rule.</li>
+        <li>The result is written like any other metadata value; profile matching ignores combined entries.</li>
+        </ul>
+        <p>In short:<br />
+        Combined metadata lets one output field tell a whole sentence, built from the values the converter already extracts from the file and your own words.</p>
+      </article>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <a class="brand" href="index.html#top">
+              <img src="assets/logo.svg" alt="" width="34" height="34" />
+              <span>Chemotion Converter</span>
+            </a>
+            <p>Open-source converter for analytical and instrument data – integrated in the Chemotion ELN and usable as standalone server, desktop app or CLI.</p>
+            <p>Software licensed under <a href="https://github.com/ComPlat/chemotion-converter-app/blob/master/LICENSE">AGPL-3.0</a>.</p>
+          </div>
+          <div>
+            <h2>Converter</h2>
+            <ul>
+              <li><a href="https://github.com/ComPlat/chemotion-converter-app">converter-app (backend)</a></li>
+              <li><a href="https://github.com/ComPlat/chemotion-converter-client">converter-client (profile editor)</a></li>
+              <li><a href="https://github.com/ComPlat/chemotion-converter-profiles">converter-profiles (this index)</a></li>
+              <li><a href="https://chemotion.net/docs/services/chemconverter">ChemConverter user docs</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Chemotion</h2>
+            <ul>
+              <li><a href="https://chemotion.net/">chemotion.net</a></li>
+              <li><a href="https://chemotion.net/docs/">Chemotion documentation</a></li>
+              <li><a href="https://github.com/ComPlat/chemotion_ELN">Chemotion ELN on GitHub</a></li>
+              <li><a href="https://chemotion.net/helpdesk">Helpdesk</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Legal &amp; site</h2>
+            <ul>
+              <li><a href="impressum-en.html">Imprint</a></li>
+              <li><a href="privacy-en.html">Privacy</a></li>
+              <li><a href="accessibility-en.html">Accessibility</a></li>
+              <li><a href="all-pages.html">All pages</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p class="funding">Funded by the Deutsche Forschungsgemeinschaft (DFG, German Research Foundation) under the National Research Data Infrastructure – NFDI4Chem – project number 441958208.</p>
+          <p>© Karlsruhe Institute of Technology (KIT) · ComPlat</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
